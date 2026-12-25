@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trips</title>
 <link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="maplibre-gl.css">
 <style>
   html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
   body { display: flex; }
@@ -39,6 +40,8 @@
 <div id="map"></div>
 
 <script src="leaflet.js"></script>
+<script src="maplibre-gl.js"></script>
+<script src="leaflet-maplibre-gl.js"></script>
 <script>
 const TZ = 'Europe/Athens';
 const NORMAL = { color: '#1565c0', weight: 3, opacity: 0.6 };
@@ -46,10 +49,22 @@ const SELECTED = { color: '#e65100', weight: 5, opacity: 1 };
 const $ = id => document.getElementById(id);
 
 const map = L.map('map', { preferCanvas: true }).setView([38.5, 23.5], 7);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
+map.setMaxZoom(19);
+// Vector background from OpenFreeMap (OSM data), with place names in English.
+async function addBasemap() {
+  const style = await getJSON('https://tiles.openfreemap.org/styles/liberty');
+  const english = ['coalesce', ['get', 'name_en'], ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
+  for (const l of style.layers) {
+    if (l.type === 'symbol' && JSON.stringify(l.layout?.['text-field'] ?? '').includes('name')) {
+      l.layout['text-field'] = english;
+    }
+  }
+  L.maplibreGL({ style }).addTo(map);
+  map.attributionControl.addAttribution(
+    '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org">OpenMapTiles</a> ' +
+    'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+}
+addBasemap().catch(error => console.error('Basemap:', error));
 const renderer = L.canvas({ tolerance: 5 });
 const layer = L.layerGroup().addTo(map);
 

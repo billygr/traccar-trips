@@ -80,8 +80,9 @@ Add to the crontab:
 - The trip files show where you live and when you travel. Keep the site behind authentication.
 - Times are shown in Europe/Athens. Change `TZ` in `www/index.html` and `timezone` in `config.ini`.
 - After changing trip settings, run `export.py --full`. The same applies to positions edited or deleted in Traccar.
-- Map tiles come from tile.openstreetmap.org, subject to its
-  [usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- The background map comes from [OpenFreeMap](https://openfreemap.org/) vector tiles
+  (OpenStreetMap data), with place names shown in English. The browser needs WebGL.
 
 ## License
-MIT. Leaflet is bundled under its own license, see `www/LEAFLET-LICENSE`.
+MIT. Leaflet, MapLibre GL JS and MapLibre GL Leaflet are bundled under their own
+licenses, see the license files in `www/`.
