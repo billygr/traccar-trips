@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trips</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+  body { display: flex; }
+  aside { width: 320px; display: flex; flex-direction: column; border-right: 1px solid #ccc; min-height: 0; }
+  #map { flex: 1; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; }
+  .filters label { display: flex; flex-direction: column; font-size: 12px; color: #555; }
+  .filters button { grid-column: 1 / -1; }
+  #totals { padding: 8px; border-block: 1px solid #ccc; font-weight: 600; }
+  #list { overflow: auto; flex: 1; margin: 0; padding: 0; list-style: none; }
+  #list li { padding: 6px 8px; border-bottom: 1px solid #eee; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 46px; }
+  #list li.selected { background: #ffe3c2; }
+  #list small { display: block; color: #666; }
+  @media (max-width: 700px) {
+    body { flex-direction: column-reverse; }
+    aside { width: 100%; height: 45%; border-right: 0; border-top: 1px solid #ccc; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="filters">
+    <label>Year <select id="year"><option value="">All</option></select></label>
+    <label>Month <select id="month"><option value="">All</option></select></label>
+    <label>From <input type="date" id="from"></label>
+    <label>To <input type="date" id="to"></label>
+    <button id="reset">Reset</button>
+  </div>
+  <div id="totals">Loading…</div>
+  <ul id="list"></ul>
+</aside>
+<div id="map"></div>
+
+<script src="leaflet.js"></script>
+<script>
+const TZ = 'Europe/Athens';
+const NORMAL = { color: '#1565c0', weight: 3, opacity: 0.6 };
+const SELECTED = { color: '#e65100', weight: 5, opacity: 1 };
+const $ = id => document.getElementById(id);
+
+const map = L.map('map', { preferCanvas: true }).setView([38.5, 23.5], 7);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+const renderer = L.canvas({ tolerance: 5 });
+const layer = L.layerGroup().addTo(map);
+
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const timeFormat = new Intl.DateTimeFormat('el-GR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+
+let trips = [];
+let selected = null;
+
+function decode(str) {
+  const points = [];
+  let i = 0, lat = 0, lon = 0;
+  const next = () => {
+    let result = 0, shift = 0, byte;
+    do {
+      byte = str.charCodeAt(i++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < str.length) {
+    lat += next();
+    lon += next();
+    points.push([lat / 1e5, lon / 1e5]);
+  }
+  return points;
+}
+
+const duration = s => `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`;
+const km = m => `${(m / 1000).toFixed(1)} km`;
+
+function select(trip, zoom) {
+  if (selected) {
+    selected.line.setStyle(NORMAL);
+    selected.item.classList.remove('selected');
+  }
+  selected = trip;
+  trip.line.setStyle(SELECTED).bringToFront();
+  trip.item.classList.add('selected');
+  if (zoom) map.fitBounds(trip.line.getBounds(), { padding: [20, 20] });
+  else trip.item.scrollIntoView({ block: 'nearest' });
+}
+
+function prepare(trip) {
+  trip.day = dayFormat.format(trip.s * 1000);
+  const label = `${trip.day}  ${timeFormat.format(trip.s * 1000)} - ${timeFormat.format(trip.e * 1000)}`;
+  const details = `${km(trip.d)} · ${duration(trip.e - trip.s)} · max ${trip.v} km/h`;
+
+  trip.line = L.polyline(decode(trip.p), { ...NORMAL, renderer });
+  trip.line.bindTooltip(`${label}<br>${details}`, { sticky: true });
+  trip.line.on('click', () => select(trip, false));
+
+  trip.item = document.createElement('li');
+  trip.item.textContent = label;
+  trip.item.appendChild(document.createElement('small')).textContent = details;
+  trip.item.addEventListener('click', () => select(trip, true));
+}
+
+function apply() {
+  const year = $('year').value, month = $('month').value;
+  const from = $('from').value, to = $('to').value;
+  const shown = trips.filter(t =>
+    (!year || t.day.startsWith(year)) &&
+    (!month || t.day.slice(5, 7) === month) &&
+    (!from || t.day >= from) &&
+    (!to || t.day <= to));
+
+  if (selected) {
+    selected.line.setStyle(NORMAL);
+    selected.item.classList.remove('selected');
+    selected = null;
+  }
+  layer.clearLayers();
+  const bounds = L.latLngBounds([]);
+  const items = document.createDocumentFragment();
+  let distance = 0, time = 0;
+  for (const t of shown) {
+    layer.addLayer(t.line);
+    bounds.extend(t.line.getBounds());
+    items.appendChild(t.item);
+    distance += t.d;
+    time += t.e - t.s;
+  }
+  $('list').replaceChildren(items);
+  $('totals').textContent = `${shown.length} trips · ${km(distance)} · ${duration(time)}`;
+  if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
+}
+
+async function getJSON(url) {
+  const response = await fetch(url, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response.json();
+}
+
+async function load() {
+  const { years } = await getJSON('data/index.json');
+  const files = await Promise.all(years.map(y => getJSON(`data/trips-${y}.json`)));
+  trips = files.flat().sort((a, b) => b.s - a.s);
+  trips.forEach(prepare);
+
+  for (const y of [...years].reverse()) $('year').add(new Option(y, y));
+  for (let m = 1; m <= 12; m++) {
+    const value = String(m).padStart(2, '0');
+    $('month').add(new Option(new Date(2000, m - 1).toLocaleString('en', { month: 'long' }), value));
+  }
+  for (const id of ['year', 'month', 'from', 'to']) $(id).addEventListener('change', apply);
+  $('reset').addEventListener('click', () => {
+    for (const id of ['year', 'month', 'from', 'to']) $(id).value = '';
+    apply();
+  });
+  apply();
+}
+
+load().catch(error => { $('totals').textContent = `Could not load trips: ${error.message}`; });
+</script>
+</body>
+</html>

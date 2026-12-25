@@ -1,0 +1,11 @@
+config.ini
+config.ini.*
+state.json
+.lock
+bin/
+lib/
+lib64
+include/
+pyvenv.cfg
+__pycache__/
+www/data/
