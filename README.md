@@ -11,7 +11,7 @@ MariaDB (tc_positions) -> export.py (cron) -> JSON files -> web server -> browse
 ```
 
 ## Features
-- All trips on one map, filtered by year, month or date range
+- All trips on one map, filtered by year, month, date range or minimum distance
 - Trip list with distance, duration and max speed
 - Totals for the selected period
 - Incremental updates
