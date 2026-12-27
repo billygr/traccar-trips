@@ -15,6 +15,7 @@ MariaDB (tc_positions) -> export.py (cron) -> JSON files -> web server -> browse
 - Trip list with distance, duration and max speed
 - Totals for the selected period
 - Incremental updates
+- Login page (Apache `mod_auth_form`), users kept in an htpasswd file; log out at `/logout`
 
 ## Trip rules
 A trip is a run of valid fixes without `ignition: false`. A gap longer than
@@ -62,9 +63,11 @@ Set up the site, adjusting the domain and certificate paths:
 
 ```sh
 sudo htpasswd -B -c /etc/apache2/trips.htpasswd USER
+openssl rand -base64 32 | sudo tee /etc/apache2/trips.session-key >/dev/null
+sudo chmod 600 /etc/apache2/trips.session-key
 sudo cp apache-vhost.example.conf /etc/apache2/sites-available/trips.conf
 sudo vi /etc/apache2/sites-available/trips.conf
-sudo a2enmod ssl headers deflate auth_basic authn_file
+sudo a2enmod ssl headers deflate authn_file auth_form request session session_cookie session_crypto macro
 sudo a2ensite trips
 sudo apache2ctl configtest
 sudo systemctl restart apache2
